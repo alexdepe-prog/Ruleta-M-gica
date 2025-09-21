@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Ruleta del Viaje</title>
+<style>
+  :root{--bg:#f7fbff;--btn:#0288d1;--card:#ffffff}
+  html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+  body{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,var(--bg),#e6f2ff);padding:20px}
+  .card{background:var(--card);border-radius:12px;box-shadow:0 8px 30px rgba(2,24,71,0.08);padding:20px;max-width:720px;width:100%;text-align:center}
+  h1{margin:0 0 8px;font-size:20px}
+  canvas{display:block;margin:0 auto;background:transparent;border-radius:8px}
+  .controls{margin-top:14px;display:flex;gap:10px;justify-content:center;align-items:center}
+  button{background:var(--btn);color:#fff;border:0;padding:10px 18px;border-radius:10px;font-size:16px;cursor:pointer}
+  #result{margin-top:12px;font-weight:700;font-size:18px;color:#0b525b;min-height:24px}
+  @media (max-width:560px){canvas{width:320px;height:320px}}
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>¡Gira la ruleta del viaje!</h1>
+    <canvas id="wheel" width="500" height="500" aria-label="Ruleta de destinos"></canvas>
+    <div class="controls">
+      <button id="spinBtn">Girar</button>
+      <button id="resetBtn">Resetear</button>
+    </div>
+    <div id="result" role="status" aria-live="polite"></div>
+  </div>
+
+<script>
+// Opciones
+const options = ["Ibiza","Menorca","Madrid","Pirineos","Lisboa","Bilbao","Londres","Roma"];
+// Colores para cada sector
+const colors = ["#FFB6C1","#ADD8E6","#90EE90","#FFD700","#FFA07A","#BA55D3","#00CED1","#FF6347"];
+
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const cx = W/2, cy = H/2;
+const radius = Math.min(W,H)/2 - 10;
+const arc = (Math.PI*2) / options.length;
+
+let startAngle = 0; // ángulo de rotación actual (radianes)
+let spinning = false;
+
+ctx.textBaseline = "middle";
+ctx.font = "16px Arial";
+
+function drawWheel() {
+  ctx.clearRect(0,0,W,H);
+  // dibujar sectores
+  for (let i=0;i<options.length;i++) {
+    const angle = startAngle + i*arc;
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, angle, angle + arc, false);
+    ctx.closePath();
+    ctx.fill();
+
+    // etiqueta
+    ctx.save();
+    const mid = angle + arc/2;
+    const tx = cx + Math.cos(mid) * radius * 0.62;
+    const ty = cy + Math.sin(mid) * radius * 0.62;
+    ctx.translate(tx, ty);
+    ctx.rotate(mid + Math.PI/2); // rotar para que el texto se vea bien
+    ctx.fillStyle = "#072028";
+    ctx.textAlign = "center";
+    let text = options[i];
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
+
+  // dibujar círculo interior
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius*0.18, 0, Math.PI*2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.stroke();
+
+  // flecha superior (indicador)
+  ctx.fillStyle = "#072028";
+  ctx.beginPath();
+  ctx.moveTo(cx - 12, 18);
+  ctx.lineTo(cx + 12, 18);
+  ctx.lineTo(cx, 44);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Easing
+function easeOutCubic(t){ return 1 - Math.pow(1 - t, 3); }
+
+// Función para girar y asegurar Menorca
+function spin() {
+  if (spinning) return;
+  spinning = true;
+  document.getElementById('result').textContent = '';
+
+  const indexMenorca = options.indexOf("Menorca");
+  // Vueltas extras para animación
+  const extraTurns = Math.floor(Math.random()*3) + 4; // 4..6 vueltas completas
+  // Calculamos el ángulo final
+  const finalStartAngle = -Math.PI/2 - (indexMenorca + 0.5) * arc + (Math.PI*2) * extraTurns;
+  const initialStartAngle = startAngle;
+  const delta = finalStartAngle - initialStartAngle;
+  const duration = 4200;
+  const t0 = performance.now();
+
+  function animate(now) {
+    const elapsed = now - t0;
+    const t = Math.min(1, elapsed / duration);
+    const eased = easeOutCubic(t);
+    startAngle = initialStartAngle + delta * eased;
+    drawWheel();
+    if (t < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      startAngle = ((finalStartAngle % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+      spinning = false;
+      showResult();
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function showResult(){
+  const angleRelative = ((-Math.PI/2 - startAngle) % (Math.PI*2) + (Math.PI*2)) % (Math.PI*2);
+  const selectedIndex = Math.floor(angleRelative / arc) % options.length;
+  const selected = options[selectedIndex];
+  const el = document.getElementById('result');
+  el.textContent = "Destino elegido: " + selected;
+  el.style.opacity = 0;
+  el.animate([{opacity:0},{opacity:1}],{duration:400,fill:'forwards'});
+}
+
+document.getElementById('spinBtn').addEventListener('click', spin);
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  if (spinning) return;
+  startAngle = 0;
+  drawWheel();
+  document.getElementById('result').textContent = '';
+});
+
+// dibujar inicialmente
+drawWheel();
+</script>
+</body>
+</html>
